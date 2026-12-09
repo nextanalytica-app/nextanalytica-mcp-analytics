@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WireCall } from "../src/record.js";
-import { MAX_BYTES, MAX_CALLS, MAX_QUEUE, createSender, cut } from "../src/sender.js";
+import { readFileSync } from "node:fs";
+import { MAX_BYTES, MAX_CALLS, MAX_QUEUE, VERSION, createSender, cut } from "../src/sender.js";
 
 const KEY = "nask_" + "k".repeat(32), URL = "https://t.example/m";
 const id = (n: number) => `0193c4a2-7b1e-7c3d-9f00-${String(n).padStart(12, "0")}`;
@@ -32,7 +33,7 @@ describe("sender", () => {
     expect(r.url).toBe(URL);
     expect(r.init.method).toBe("POST");
     expect(r.init.headers).toEqual({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
-    expect(r.body.sdk).toBe("ts/0.1.0");
+    expect(r.body.sdk).toBe("ts/0.1.1");
     expect(r.body.calls).toHaveLength(50);
     expect(Object.keys(r.body)).toEqual(["sdk", "calls"]);
   });
@@ -383,4 +384,9 @@ describe("flush and stop with a time limit", () => {
       expect(requests).toHaveLength(1);
     }
   });
+});
+
+it("the sdk field names the version in package.json", () => {
+  const pkg = JSON.parse(readFileSync(new globalThis.URL("../package.json", import.meta.url), "utf8")) as { version: string };
+  expect(VERSION).toBe(pkg.version);
 });

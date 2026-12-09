@@ -2,7 +2,7 @@
 import { byteLength, type WireCall } from "./record.js";
 
 /** The version of this package, kept equal to package.json's by a test. It is the SDK's name on the wire: "ts/" + VERSION. */
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 export const MAX_CALLS = 50, MAX_BYTES = 65_536, MAX_QUEUE = 1_000;
 const SEND_AFTER_MS = 5_000, TIMEOUT_MS = 3_000, RETRY_AFTER_MS = 1_000, FLUSH_LIMIT_MS = 5_000, MAX_ANSWER_BYTES = 1_024;
 
