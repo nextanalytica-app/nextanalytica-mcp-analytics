@@ -1,0 +1,35 @@
+# Every push and pull request: types, build, tests. "Run workflow" with publish ticked sends this version to npm
+# through npm's Trusted Publishing (OIDC from this workflow): no token is stored anywhere. Set up once on npmjs.com:
+# @nextanalytica/mcp-analytics > Settings > Trusted Publisher > GitHub Actions, nextanalytica-app / nextanalytica-mcp-analytics / ci.yml.
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish: { description: "Publish this version to npm", type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      # Node 24 ships npm 11, which Trusted Publishing needs (11.5.1 or later)
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
+      - run: npm install --no-audit --no-fund
+      - run: npx tsc -p tsconfig.json
+      - run: npm run build
+      - run: npx vitest run
+      - name: Publish
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          if npm view "@nextanalytica/mcp-analytics@$v" version >/dev/null 2>&1; then
+            echo "::notice::@nextanalytica/mcp-analytics@$v is already on npm"; exit 0
+          fi
+          npm publish --access public

@@ -1,0 +1,64 @@
+{
+  "name": "@nextanalytica/mcp-analytics",
+  "version": "0.1.0",
+  "description": "Analytics for your MCP server, read by your own agent: which tools get called, how they end, how long they take, which clients call them. Records argument keys, never values.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "homepage": "https://nextanalytica.app/docs/tracking/mcp-analytics",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "prepublishOnly": "npm run build && vitest run"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": ">=1.32.2 <2",
+    "@modelcontextprotocol/server": ">=2.5.0 <3"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
+    "@modelcontextprotocol/server": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "zod": "4.6.7"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "analytics",
+    "observability",
+    "nextanalytica"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nextanalytica-app/nextanalytica-mcp-analytics.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nextanalytica-app/nextanalytica-mcp-analytics/issues"
+  }
+}
