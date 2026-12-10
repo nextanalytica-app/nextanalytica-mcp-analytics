@@ -33,7 +33,7 @@ describe("sender", () => {
     expect(r.url).toBe(URL);
     expect(r.init.method).toBe("POST");
     expect(r.init.headers).toEqual({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
-    expect(r.body.sdk).toBe("ts/0.1.1");
+    expect(r.body.sdk).toBe("ts/0.3.0");
     expect(r.body.calls).toHaveLength(50);
     expect(Object.keys(r.body)).toEqual(["sdk", "calls"]);
   });

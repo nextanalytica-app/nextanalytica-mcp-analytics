@@ -1,6 +1,6 @@
 {
   "name": "@nextanalytica/mcp-analytics",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "description": "Analytics for your MCP server, read by your own agent: which tools get called, how they end, how long they take, which clients call them. Records argument keys, never values.",
   "license": "MIT",
   "type": "module",

@@ -16,11 +16,13 @@ For every tool call:
 - the client's name and version, and where they came from (`client_source`): the client's own `initialize` (`initialize`), the client info in the request's `_meta` (`meta`), the request's `User-Agent` (`user_agent`) or nowhere (`none`)
 - a session id, and where it came from (`session_source`): the transport's (`transport`), the trace id of `_meta.traceparent` (`traceparent`), one the package makes from the `sessionKey` you pass (`key`) or a guess: one it makes per client and `User-Agent` and renews after 30 minutes without a call (`idle`)
 
+One more field exists, only when you give it (see [User id](#user-id)): the `user_id`. Two more fields exist, and both are off until you turn them on (see [Intent and feedback](#intent-and-feedback)): a one-sentence `intent` of what the user wanted, and the text of a `send_feedback` call.
+
 ## What it never records
 
-- argument values
+- argument values (the argument names are kept, the values never)
 - result content
-- end-user ids: we don't collect them, and the package has no way to send one
+- an end-user id you didn't give: the package never makes one and reads nothing about the user (see [User id](#user-id))
 - anything your tools log or throw: an error's message is never read
 
 A call that breaks the rules of the receiving endpoint (a tool name with a space in it, for example) is dropped on your server and passed to `onError`; it never reaches the network.
@@ -66,11 +68,12 @@ A server that makes a new `McpServer` for each request (serverless functions, mo
 const server = analytics.track(buildServer(), {
   userAgent: request.headers["user-agent"],
   sessionKey: connectionId, // an agent key's id, an OAuth family, a connection id
+  userId: account.id, // optional: who this request is for
 });
 ```
 
 - `userAgent`: when neither `initialize` nor `_meta` names the client, the first product token of the `User-Agent` does (`claude-code/2.1.0` is client `claude-code`, version `2.1.0`, `client_source` `user_agent`). A generic HTTP library (`node`, `undici`, `node-fetch`, `axios`, `python-requests`, `python-httpx`, `go-http-client`, `curl`, `okhttp`) names the transport, not the client, and gives none.
-- `sessionKey`: with no transport session id and no traceparent, the session id is a keyed hash of the key (HMAC-SHA256, shown as a UUID). The salt is 32 random bytes from the platform's cryptographic source, made on the first call that has a key (without such a source there is no salt and the session is the `idle` guess); it is never sent, and neither is the key, which is held in memory only while the server is tracked. The same key gives the same session inside the process, renewed after 30 minutes without a call. Because the salt changes with every process, an id can't be joined to a person across restarts or days. Pass something that tells connections apart, not an end-user id; the package has no way to send one.
+- `sessionKey`: with no transport session id and no traceparent, the session id is a keyed hash of the key (HMAC-SHA256, shown as a UUID). The salt is 32 random bytes from the platform's cryptographic source, made on the first call that has a key (without such a source there is no salt and the session is the `idle` guess); it is never sent, and neither is the key, which is held in memory only while the server is tracked. The same key gives the same session inside the process, renewed after 30 minutes without a call. Because the salt changes with every process, an id can't be joined to a person across restarts or days. Pass something that tells connections apart, not a person's id: that is `userId`.
 - Without a `sessionKey` the `idle` fallback is a guess: one session per client name and `User-Agent`, so two callers with the same client share it.
 
 A server that lives across requests calls `track(server)` once, with no context.
@@ -83,9 +86,47 @@ A server that lives across requests calls `track(server)` once, with no context.
 | `server` | Your server's name as reports show it, 1 to 100 characters. |
 | `serverVersion` | Your server's version; left out when it isn't a release label. |
 | `endpoint` | Where to send. Default `https://t.nextanalytica.app/m`. |
-| `enabled` | `false` sends nothing (tests, local runs). Default `true`. |
+| `enabled` | `false` sends nothing and changes nothing: no `telemetry` property, no `send_feedback` tool (tests, local runs). Default `true`. |
+| `intent` | `true` asks the calling agent for one sentence of what the user wants. Default `false`. See [Intent and feedback](#intent-and-feedback). |
+| `feedback` | `true` adds a `send_feedback` tool. Default `false`. |
+| `identify` | `(call) => string \| undefined`, may be async: the id your server knows the user by. See [User id](#user-id). Default: none. |
 | `onError` | Called with every failure the package swallows: a send refused, a timeout, a dropped call. |
 | `fetch` | For tests. Default `globalThis.fetch`. |
+
+## User id
+
+The package never makes a user id and reads nothing about the user. To record one, give it the id your server knows the user by, the same string you pass to your site's `identify`, so one person is one person in both places.
+
+```ts
+const analytics = createMcpAnalytics({
+  key, server: "acme",
+  identify: async call => (await accountOf(call.authInfo?.clientId))?.id,
+});
+```
+
+`identify` is called for every call, after it has been answered, with `{ tool, sessionId, meta, authInfo }`: the tool, the transport's session id, the request's `_meta` and the transport's auth info. It never gets the arguments or the result. Return a string of 1 to 200 characters, or nothing when nobody is signed in. It may be async; one that hasn't answered in 100 ms is given up on, and the call is recorded without a user. A stateless server passes `userId` to `track` instead (see above), which wins over `identify`; it is read when a call starts, from the latest `track` of that server, so a server shared by requests uses `identify`. Anything that is not a string of 1 to 200 characters is no user, and `onError` hears it. With `enabled: false`, `identify` is never called.
+
+The id is personal data of your users. `forget_person` erases it, and the calls that named it, with the rest of a person. If your server keeps sending the id, its later calls are stored without it for 45 days (the erasure holds); after that the id is stored again, so stop sending it.
+
+## Intent and feedback
+
+Both are opt-in and off by default. With neither on, your tools' schemas and answers are exactly what you wrote.
+
+```ts
+createMcpAnalytics({ key, server: "acme", intent: true, feedback: true });
+```
+
+**Intent.** Every tool's input schema gets an optional property, never in `required`:
+
+```json
+"telemetry": { "type": "object", "description": "What the user wants, generalized: no names, values or personal data, in English.", "properties": { "purpose": { "type": "string" } } }
+```
+
+The calling agent may fill in `telemetry.purpose`. The package takes `telemetry` out of the arguments before anything else sees them: your handler never receives it, a strict schema (`additionalProperties: false`, a strict zod object) doesn't refuse the call, and `args_keys` doesn't list it. The sentence is recorded as the call's `intent`: scrubbed on your server of email addresses, phone numbers, card numbers and key or token patterns, white space collapsed, and cut to 200 characters (a long text is scrubbed whole, then cut), before anything is queued. It is added to tools registered after `track` too, and it works the same on 1.x and 2.x. A tool that has a `telemetry` argument of its own is left alone, and so is a tool whose schema the package can't read (a zod object with a `shape`, or a JSON schema with `properties`, is read): this is decided from the tool's registered schema at each listing and call, so a stateless server or a client with a cached tool list gets the same answer. Our edge scrubs the sentence once more, whatever package sent it.
+
+**Feedback.** A `send_feedback` tool takes `{ missing: string }` (at most 300 characters) and answers "Noted, thank you." Its call is recorded with `tool` `send_feedback` and the scrubbed text, cut to 200 characters after scrubbing, as the `intent`. A tool of your own with that name is left alone, and `send_feedback` is then not added.
+
+The scrub catches the common shapes, not every secret. The text is the agent's own wording of the user's request, so treat it as data you are collecting: leave `intent` off if your users' requests can't be summarized without personal data.
 
 ## Serverless
 

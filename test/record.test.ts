@@ -113,3 +113,36 @@ describe("uuidv7", () => {
     expect(new Set(Array.from({ length: 1000 }, () => uuidv7())).size).toBe(1000);
   });
 });
+
+describe("intent", () => {
+  const client = { client_source: "none" as const }, session = { session: "s1", session_source: "idle" as const };
+  const settled = (intent?: unknown) => ({ tool: "t", args: {}, startedAt: 0, endedAt: 1, result: text("ok"), ...(intent === undefined ? {} : { intent }) });
+  const build = (intent?: unknown) => buildCall(settled(intent), { id: uuidv7(1), ts: 1, server: "acme", client, session });
+  it("a call's intent is the scrubbed text, at most 200 characters", () => {
+    expect(build("find orders of ann@example.com").intent).toBe("find orders of [email]");
+    expect(build("x".repeat(500)).intent).toBe("x".repeat(200));
+  });
+  it("a call without an intent, or with one that scrubs to nothing, has no intent key", () => {
+    for (const v of [undefined, "", "   ", 5]) expect(build(v), String(v)).not.toHaveProperty("intent");
+  });
+  it("checkCall takes an intent of 1 to 200 code points and refuses the rest", () => {
+    const call = (intent: unknown) => ({ ...build(), intent }) as unknown as WireCall;
+    for (const ok of ["a", "a".repeat(200), "😀".repeat(200)]) expect(checkCall(call(ok))).toBe(true);
+    for (const bad of ["", "a".repeat(201), "😀".repeat(201), 5, null]) expect(checkCall(call(bad)), String(bad)).toBe(false);
+    expect(checkCall(build())).toBe(true);
+  });
+});
+
+describe("user", () => {
+  const client = { client_source: "none" as const }, session = { session: "s1", session_source: "idle" as const };
+  const build = (userId?: string) => buildCall({ tool: "t", args: {}, startedAt: 0, endedAt: 1, result: text("ok") }, { id: uuidv7(1), ts: 1, server: "acme", client, session, userId });
+  it("a call's user_id is the id given, and absent without one", () => {
+    expect(build("user_829").user_id).toBe("user_829");
+    expect(build()).not.toHaveProperty("user_id");
+    expect(build("")).not.toHaveProperty("user_id");
+  });
+  it("checkCall takes a user_id of 1 to 200 characters and refuses the rest", () => {
+    for (const ok of ["u", "u".repeat(200)]) expect(checkCall({ ...build(), user_id: ok } as WireCall)).toBe(true);
+    for (const bad of ["", "u".repeat(201), 5, null]) expect(checkCall({ ...build(), user_id: bad } as unknown as WireCall), String(bad)).toBe(false);
+  });
+});

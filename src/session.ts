@@ -12,20 +12,20 @@ const CLIENT_INFO_META = "io.modelcontextprotocol/clientInfo";
 /**
  * First match wins: the transport's session id; the trace id of `_meta.traceparent`; an id made from the caller's
  * `sessionKey`; else a guess: an id the SDK makes for the client and User-Agent, renewed after 30 minutes without a call.
- * `idle` is the caller's map.
+ * `idle` is the caller's map. The guess is made per user: two users of one client are two sessions.
  *
  * The key never leaves this function. The id is the HMAC-SHA256 of the key (and of the time its period began) under
  * `salt`, 32 random bytes made once per instance, never sent. The map holds the HMAC, not the key. The
  * salt changes with every process and the id with every idle period, so an id can't be joined to a person across
  * restarts or days.
  */
-export function sessionOf(o: { transport?: string; meta?: Record<string, unknown>; client?: string; userAgent?: string; sessionKey?: string; salt?: Uint8Array; now: number },
+export function sessionOf(o: { transport?: string; meta?: Record<string, unknown>; client?: string; userAgent?: string; sessionKey?: string; salt?: Uint8Array; user?: string; now: number },
   idle: Map<string, { id: string; last: number }>): SessionInfo {
   if (typeof o.transport === "string" && o.transport) return { session: o.transport.slice(0, 200), session_source: "transport" };
   const trace = typeof o.meta?.traceparent === "string" ? TRACEPARENT.exec(o.meta.traceparent)?.[1] : undefined;
   if (trace && /[1-9a-f]/.test(trace)) return { session: trace, session_source: "traceparent" };
   const keyed = typeof o.sessionKey === "string" && o.sessionKey !== "" && o.salt !== undefined;
-  const mapKey = keyed ? `k:${toHex(hmacSha256(o.salt!, utf8(o.sessionKey!)))}` : `i:${o.client ?? ""}\n${(o.userAgent ?? "").slice(0, 200)}`;
+  const mapKey = keyed ? `k:${toHex(hmacSha256(o.salt!, utf8(o.sessionKey!)))}` : `i:${o.client ?? ""}\n${(o.userAgent ?? "").slice(0, 200)}\n${o.user ?? ""}`;
   const known = idle.get(mapKey);
   const entry = known && o.now - known.last <= IDLE_MS ? known : { id: keyed ? idOf(hmacSha256(o.salt!, utf8(`${o.sessionKey}\n${o.now}`))) : uuidv7(o.now), last: o.now };
   entry.last = o.now;
